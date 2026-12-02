@@ -467,6 +467,104 @@ function klc_log($ip, $q, $alen) {
     if ($fp) { flock($fp, LOCK_EX); fwrite($fp, $row . "\n"); flock($fp, LOCK_UN); fclose($fp); }
 }
 
+/* ================= API: AI（MCP）からの窓口（2026-12-03） =================
+ * 手元の PC の klchatbot_mcp.php（MCP のブリッジ）が、ここを HTTPS で呼ぶ。合言葉は KLC_API_TOKEN（未定義・空なら閉じている＝404）。
+ * AI ができるのは、知識の資料（sources/）を一覧・読む・探す、利用者の質問の記録を見る、資料の「下書き」を klc_data/drafts/ に置く、だけ。
+ * sources/ を直接書き換える・消すことはできない（下書きを確かめて sources/ に移すのは人）。呼び出しは成否にかかわらず klc_data/mcp_log.jsonl に残す。
+ */
+function klc_src_dir() { return rtrim(defined('KLC_SOURCES_DIR') ? KLC_SOURCES_DIR : (__DIR__ . '/sources'), '/'); }
+function klc_draft_dir() { $d = klc_data_dir() . '/drafts'; if (!is_dir($d)) { @mkdir($d, 0755, true); } return $d; }
+function klc_md_name($n) {
+    $n = (string)$n;
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\.md$/', $n) || $n === 'README.md') { throw new InvalidArgumentException('資料の名前は 半角英数字・_・-・. で、.md で終わるもの（例 40-faq.md）'); }
+    return $n;
+}
+function klc_mcp_log($agent, $cmd, $args, $ok, $summary) {
+    $row = json_encode(array('ts' => date('Y-m-d H:i:s'), 'agent' => mb_substr((string)$agent, 0, 60, 'UTF-8'), 'cmd' => $cmd,
+        'args' => $args, 'ok' => $ok ? 1 : 0, 'summary' => mb_substr((string)$summary, 0, 300, 'UTF-8')), JSON_UNESCAPED_UNICODE);
+    $fp = fopen(klc_data_dir() . '/mcp_log.jsonl', 'a');
+    if ($fp) { flock($fp, LOCK_EX); fwrite($fp, $row . "\n"); flock($fp, LOCK_UN); fclose($fp); }
+}
+function klc_mcp_call($cmd, $a) {
+    $readonly = defined('KLC_API_READONLY') && KLC_API_READONLY;
+    switch ($cmd) {
+        case 'sources':
+            $out = array();
+            foreach (klc_source_titles() as $name => $title) {
+                $f = klc_src_dir() . '/' . $name;
+                $out[] = array('name' => $name, 'title' => $title, 'bytes' => (int)@filesize($f), 'updated' => date('Y-m-d H:i', (int)@filemtime($f)));
+            }
+            return array(array('sources' => $out), count($out) . '件');
+        case 'source':
+            $n = klc_md_name(isset($a['name']) ? $a['name'] : '');
+            $f = klc_src_dir() . '/' . $n;
+            if (!is_file($f)) { throw new InvalidArgumentException('その資料はありません: ' . $n); }
+            $body = (string)file_get_contents($f);
+            return array(array('name' => $n, 'body' => $body), $n . '（' . mb_strlen($body, 'UTF-8') . '字）');
+        case 'search':
+            $q = trim((string)(isset($a['q']) ? $a['q'] : ''));
+            if ($q === '') { throw new InvalidArgumentException('q（探す言葉）を入れてください'); }
+            $hits = array();
+            foreach (array_keys(klc_source_titles()) as $name) {
+                foreach (preg_split('/\r?\n/', (string)@file_get_contents(klc_src_dir() . '/' . $name)) as $i => $line) {
+                    if (mb_stripos($line, $q, 0, 'UTF-8') !== false) { $hits[] = array('name' => $name, 'line' => $i + 1, 'text' => mb_substr($line, 0, 200, 'UTF-8')); if (count($hits) >= 50) { break 2; } }
+                }
+            }
+            return array(array('q' => $q, 'hits' => $hits), '「' . $q . '」' . count($hits) . '件');
+        case 'questions':
+            $lim = max(1, min(500, (int)(isset($a['limit']) ? $a['limit'] : 100)));
+            $since = (string)(isset($a['since']) ? $a['since'] : '');
+            $rows = array();
+            $f = klc_data_dir() . '/log.jsonl';
+            if (is_file($f)) {
+                foreach (array_reverse(file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)) as $l) {
+                    $j = json_decode($l, true);
+                    if (!is_array($j) || ($since !== '' && (string)$j['ts'] < $since)) { continue; }
+                    $rows[] = array('ts' => $j['ts'], 'q' => $j['q'], 'answer_chars' => (int)$j['alen']);   // 利用者の印（ip のハッシュ）は渡さない
+                    if (count($rows) >= $lim) { break; }
+                }
+            }
+            return array(array('questions' => $rows, 'note' => 'answer_chars が小さい質問は、資料に答えが無かった可能性があります'), count($rows) . '件');
+        case 'drafts':
+            $out = array();
+            foreach (glob(klc_draft_dir() . '/*.md') as $f) { $out[] = array('name' => basename($f), 'bytes' => filesize($f), 'updated' => date('Y-m-d H:i', filemtime($f))); }
+            return array(array('drafts' => $out, 'note' => '下書きは知識に入っていません。人が確かめて sources/ に移すと、チャットの答えに使われます'), count($out) . '件');
+        case 'put_draft':
+            if ($readonly) { throw new InvalidArgumentException('読むだけの設定です（KLC_API_READONLY）'); }
+            $n = klc_md_name(isset($a['name']) ? $a['name'] : '');
+            $body = (string)(isset($a['body']) ? $a['body'] : '');
+            if (trim($body) === '' || strlen($body) > 50000) { throw new InvalidArgumentException('body は1〜50,000バイトの Markdown'); }
+            file_put_contents(klc_draft_dir() . '/' . $n, $body, LOCK_EX);
+            return array(array('ok' => true, 'name' => $n, 'note' => '下書きとして klc_data/drafts/ に置きました。まだ答えには使われません'), $n . ' の下書きを保存（' . mb_strlen($body, 'UTF-8') . '字）');
+    }
+    throw new InvalidArgumentException('知らない操作です: ' . $cmd);
+}
+if (isset($_GET['api']) && $_GET['api'] === 'mcp') {
+    $tok = defined('KLC_API_TOKEN') ? (string)KLC_API_TOKEN : '';
+    if ($tok === '') { klc_json_out(404, array('ok' => false, 'error' => 'AI の窓口は閉じています（KLC_API_TOKEN が空）')); }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') { klc_json_out(405, array('ok' => false, 'error' => 'POST で呼んでください')); }
+    $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
+    $sent = isset($_SERVER['HTTP_X_KLC_TOKEN']) ? (string)$_SERVER['HTTP_X_KLC_TOKEN'] : '';
+    if ($sent === '' || !hash_equals($tok, $sent)) {
+        if (!klc_rate_ok('mcpfail|' . $ip)) { klc_json_out(429, array('ok' => false, 'error' => '合言葉の間違いが続いたため、しばらく止めています')); }
+        klc_json_out(401, array('ok' => false, 'error' => '合言葉（トークン）が違います'));
+    }
+    $in = json_decode((string)file_get_contents('php://input'), true);
+    if (!is_array($in)) { klc_json_out(400, array('ok' => false, 'error' => '本文は JSON で送ってください')); }
+    $cmd = (string)(isset($in['cmd']) ? $in['cmd'] : '');
+    $args = (isset($in['args']) && is_array($in['args'])) ? $in['args'] : array();
+    $agent = trim((string)(isset($in['agent']) ? $in['agent'] : 'AI')) ?: 'AI';
+    $logargs = $args; if (isset($logargs['body'])) { $logargs['body'] = mb_substr((string)$logargs['body'], 0, 80, 'UTF-8') . '…'; }
+    try {
+        list($res, $sum) = klc_mcp_call($cmd, $args);
+        klc_mcp_log($agent, $cmd, $logargs, true, $sum);
+        klc_json_out(200, array('ok' => true, 'result' => $res));
+    } catch (InvalidArgumentException $e) {
+        klc_mcp_log($agent, $cmd, $logargs, false, $e->getMessage());
+        klc_json_out(400, array('ok' => false, 'error' => $e->getMessage()));
+    }
+}
+
 /* ================= API: 質問 ================= */
 
 if (isset($_GET['api']) && $_GET['api'] === 'ask') {

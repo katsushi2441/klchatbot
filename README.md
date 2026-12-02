@@ -26,6 +26,28 @@
 詳しくは `docs/01_setup.md`。カスタマイズは `docs/02_customize.md`
 (Claude Code などのAIエージェントに頼む前提の手引きです。`skills/` に同梱のスキルもあります)。
 
+## AI（MCP）からの窓口（2026-12-03）
+
+Claude Code・Claude Desktop・Codex などの AI から、チャットボットの知識と、利用者の質問を扱えます。
+
+- **できること**：知識の資料（`sources/`）の一覧・読む・言葉で探す、利用者の質問の記録を見る、資料の**下書き**を `klc_data/drafts/` に置く
+- **できないこと**：`sources/` を直接書き換える・消す。下書きは答えに使われず、人が確かめて `sources/` に移したときに使われる
+- **使い方の例**：「先週の質問で、答えられていないものを探して、FAQ の下書きを作って」
+- **記録**：AI の呼び出しは成否にかかわらず `klc_data/mcp_log.jsonl` に残る。利用者の印（IP のハッシュ）は AI に渡さない
+
+1. サーバー側：`klchatbot_config.php` に `define('KLC_API_TOKEN', '…');`（空なら閉じている。読むだけなら `KLC_API_READONLY` を true）
+2. 手元の PC：`public/klchatbot_mcp.php` を置いて登録する（PHP 8 と curl が要る）
+
+```bash
+claude mcp add klchatbot \
+  -e KLC_URL=https://example.co.jp/chat/klchatbot.php \
+  -e KLC_TOKEN=（サーバーに入れた合言葉） \
+  -e KLC_AGENT=Claude \
+  -- php /path/to/klchatbot_mcp.php
+```
+
+道具：`klc_sources`・`klc_source`・`klc_search`・`klc_questions`・`klc_drafts`・`klc_put_draft`
+
 ## 検証
 
 ```bash

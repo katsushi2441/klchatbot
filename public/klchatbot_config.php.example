@@ -82,3 +82,9 @@ define('KLC_TOOLS', array(
     // ),
 ));
 define('KLC_TOOL_MAX_CALLS', 3);       // 1回の質問で呼べる道具の数
+
+// ---- AI（MCP）からの窓口 ----
+// Claude などの AI から、知識の資料を読む・探す、利用者の質問の記録を見る、資料の下書きを置く、ができます（README の「AI（MCP）からの窓口」）。
+// 合言葉が空なら窓口は閉じています。作り方: php -r 'echo bin2hex(random_bytes(32));'
+define('KLC_API_TOKEN', '');
+define('KLC_API_READONLY', false);     // true: AI は読むだけ（下書きも置けない）
