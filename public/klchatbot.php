@@ -323,6 +323,14 @@ function klc_payload($msgs, $stream, $tools = null, $tool_choice = null) {
     // 逐次表示でも、最後に使ったトークン数を返してもらう(1日の上限の計算に使う)
     if ($stream) { $p['stream_options'] = array('include_usage' => true); }
     if ($tools) { $p['tools'] = $tools; if ($tool_choice) { $p['tool_choice'] = $tool_choice; } }
+    // AI の会社ごとの追加の指定(例: Ollama の gemma4 で考える処理を切る reasoning_effort=none)。
+    // 送る中身の骨組み(model・messages・stream・tools)は上書きしない
+    if (defined('KLC_EXTRA_PARAMS') && is_array(KLC_EXTRA_PARAMS)) {
+        foreach (KLC_EXTRA_PARAMS as $k => $v) {
+            if (!is_string($k) || in_array($k, array('model', 'messages', 'stream', 'stream_options', 'tools', 'tool_choice'), true)) { continue; }
+            $p[$k] = $v;
+        }
+    }
     return json_encode($p, JSON_UNESCAPED_UNICODE);
 }
 

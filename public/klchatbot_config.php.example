@@ -27,6 +27,9 @@ define('KLC_API_KEY',  'sk-xxxx');                  // ★あなたのAPIキー�
 define('KLC_MODEL',    'deepseek-chat');            // 非推論モデル推奨(応答が速く安定)
 define('KLC_TEMPERATURE', 0.5);
 define('KLC_MAX_TOKENS',  1200);
+// AI の会社ごとの追加の指定(要るときだけ)。社内の Ollama で gemma4 など考える型のモデルを使うときは、
+// 考える処理が答えの字数を使い切って答えが空になることがあるので、次の1行で切ります。
+// define('KLC_EXTRA_PARAMS', array('reasoning_effort' => 'none'));
 
 // ---- ボットの性格(システムプロンプト) ----
 define('KLC_SYSTEM_PROMPT',

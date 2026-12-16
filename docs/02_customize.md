@@ -18,6 +18,7 @@
 | 色・タイトル変更 | `KLC_BRAND_COLOR` / `KLC_TITLE` など設定のみ |
 | 社内用に切替 | `KLC_AUTH='password'` + パスワード設定 |
 | モデル変更 | `KLC_API_BASE` / `KLC_MODEL` / `KLC_API_KEY` (OpenAI互換ならどこでも) |
+| 社内の Ollama の gemma4 など考える型のモデルで、答えが空になる | `KLC_EXTRA_PARAMS` に `array('reasoning_effort' => 'none')`(AI の会社ごとの追加の指定をそのまま送る。model・messages・stream・tools は上書きされない) |
 | 質問ログを見たい | `klc_data/log.jsonl` (JSONL。IPはハッシュ化済み) |
 | 答えの下の「参照した資料」を消したい | `KLC_CITE=false`(表示されるのは sources/ に実在するファイルだけ。各ファイルの最初の `# 見出し` が名前になる) |
 | あいまいな質問に選択肢で聞き返させたくない | `KLC_ASK_BACK=false` |
