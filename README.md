@@ -19,9 +19,11 @@
 
 ## 使い方(3手順)
 
-1. `klchatbot_config.php.example` を `klchatbot_config.php` にコピーし、APIキーとお店の情報を書く
-2. `sources/` にFAQ・商品一覧などのMarkdownを置く
-3. `klchatbot.php` ごとサーバーにアップロード → ブラウザで開く
+1. `public/klchatbot_config.php.example` を `public/klchatbot_config.php` にコピーし、APIキーとお店の情報を書く
+2. `public/sources/` にFAQ・商品一覧などのMarkdownを置く（同じフォルダの `README.md` も知識として読み込まれるので、消すか名前を変える）
+3. `public/` の中身（`klchatbot.php`・設定・`klc_data/`・`sources/`）をサーバーにアップロード → ブラウザで開く
+
+必要なもの: PHP 7.4以上（curl有効）。手元で試すだけなら `cd public && php -S 127.0.0.1:8080` で `http://127.0.0.1:8080/klchatbot.php` を開けます（番号は例）。
 
 詳しくは `docs/01_setup.md`。カスタマイズは `docs/02_customize.md`
 (Claude Code などのAIエージェントに頼む前提の手引きです。`skills/` に同梱のスキルもあります)。
@@ -51,8 +53,10 @@ claude mcp add klchatbot \
 ## 検証
 
 ```bash
-php scripts/check_klchatbot.php
+php scripts/check_klchatbot.php public/klchatbot_config.php
 ```
+
+引数を省くと同梱のデモの設定（`demo/`）を検証します。自分の設定を確かめるときは、上のように設定ファイルを渡してください。最後の「API疎通(実回答)」は設定したAIへ実際に1回質問します。
 
 ## ライセンス
 
