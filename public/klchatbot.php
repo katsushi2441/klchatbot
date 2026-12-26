@@ -27,10 +27,21 @@ function klc_data_dir() {
     return $d;
 }
 
+/** この置き場を表す印。同じドメインに会社ごとにいくつも置いたとき、ログインが混ざらないように使う。 */
+function klc_place_id() { return hash('sha256', __DIR__); }
+
+/** 別の置き場で作られたログインは使わない（元のログインは消さずに、新しい空のセッションに替える）。 */
+function klc_session_place() {
+    if (isset($_SESSION['klc_place']) && $_SESSION['klc_place'] === klc_place_id()) { return; }
+    if (!empty($_SESSION)) { session_regenerate_id(false); $_SESSION = array(); }
+    $_SESSION['klc_place'] = klc_place_id();
+}
+
 function klc_session_start() {
     if (session_status() === PHP_SESSION_NONE) {
-        session_name('KLCSESSID');
+        session_name('KLCSESSID' . substr(klc_place_id(), 0, 12));
         session_start();
+        klc_session_place();
     }
 }
 
